@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shot List Analyzer — Referans Video Analiz Aracı</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel2: #1e222b;
+    --border: #2a2f3a;
+    --text: #e8eaf0;
+    --muted: #9aa3b2;
+    --accent: #e8b04b;
+    --accent2: #4b9fe8;
+    --green: #4bc07a;
+    --red: #e05b5b;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+  }
+  header {
+    padding: 22px 28px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  header h1 { font-size: 20px; font-weight: 600; letter-spacing: .3px; }
+  header h1 span { color: var(--accent); }
+  header .sub { color: var(--muted); font-size: 13px; }
+  main { padding: 20px 28px 60px; max-width: 1600px; margin: 0 auto; }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    margin-bottom: 18px;
+  }
+  .panel h2 { font-size: 14px; font-weight: 600; color: var(--accent); margin-bottom: 12px; text-transform: uppercase; letter-spacing: .8px; }
+
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  label { font-size: 13px; color: var(--muted); }
+  input[type=text], input[type=password], select {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 9px 12px;
+    font-size: 13px;
+    outline: none;
+    min-width: 0;
+  }
+  input:focus, select:focus { border-color: var(--accent2); }
+  button {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 9px 16px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+    white-space: nowrap;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent2); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { background: var(--accent); color: #1a1a1a; font-weight: 600; border-color: var(--accent); }
+  button.primary:hover:not(:disabled) { filter: brightness(1.1); }
+  button.small { padding: 5px 10px; font-size: 12px; }
+
+  .drop {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 26px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 14px;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+  }
+  .drop.drag { border-color: var(--accent); background: rgba(232,176,75,.06); }
+  .drop b { color: var(--text); }
+
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+
+  /* Queue */
+  .queue-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-top: 10px;
+  }
+  .queue-item .name { flex: 1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .queue-item .kind { font-size: 11px; color: var(--muted); background: var(--bg); padding: 3px 8px; border-radius: 4px; }
+  .status { font-size: 12px; padding: 3px 10px; border-radius: 12px; white-space: nowrap; }
+  .status.waiting { background: #333a47; color: var(--muted); }
+  .status.uploading, .status.processing, .status.analyzing { background: rgba(75,159,232,.15); color: var(--accent2); }
+  .status.done { background: rgba(75,192,122,.15); color: var(--green); }
+  .status.error { background: rgba(224,91,91,.15); color: var(--red); }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tab {
+    padding: 8px 16px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px 8px 0 0;
+    font-size: 13px;
+    cursor: pointer;
+    color: var(--muted);
+  }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); border-bottom-width: 2px; background: var(--panel); }
+
+  /* Player */
+  .player-wrap { margin-bottom: 14px; display: none; }
+  .player-wrap video, .player-wrap iframe {
+    width: 100%;
+    max-width: 720px;
+    max-height: 400px;
+    border-radius: 8px;
+    background: #000;
+    border: 1px solid var(--border);
+  }
+
+  /* Table */
+  .table-tools { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .table-tools input { flex: 1; min-width: 200px; }
+  .table-scroll {
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    max-height: 65vh;
+  }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  thead th {
+    position: sticky;
+    top: 0;
+    background: var(--panel2);
+    color: var(--accent);
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    z-index: 2;
+  }
+  thead th:hover { color: var(--text); }
+  thead th .arrow { font-size: 10px; margin-left: 4px; color: var(--muted); }
+  tbody td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+    min-width: 110px;
+    max-width: 320px;
+    line-height: 1.45;
+  }
+  tbody tr:hover { background: rgba(75,159,232,.05); }
+  tbody tr.clickable { cursor: pointer; }
+  td.tc { font-family: Consolas, monospace; font-size: 12px; color: var(--accent2); white-space: nowrap; }
+  td .badge {
+    display: inline-block;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 7px;
+    font-size: 11.5px;
+    margin: 1px 2px 1px 0;
+  }
+  .count { color: var(--muted); font-size: 12px; }
+
+  .error-box {
+    background: rgba(224,91,91,.08);
+    border: 1px solid rgba(224,91,91,.4);
+    color: #f0a0a0;
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 13px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .spinner {
+    display: inline-block; width: 12px; height: 12px;
+    border: 2px solid var(--accent2); border-top-color: transparent;
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+    vertical-align: -2px; margin-right: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #resultsSection { display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🎬 Shot List <span>Analyzer</span></h1>
+  <div class="sub">Referans videodan profesyonel shot list çıkarma aracı — Deep Cosmos Reference Library</div>
+</header>
+
+<main>
+
+  <!-- SETTINGS -->
+  <div class="panel">
+    <h2>Ayarlar</h2>
+    <div class="row">
+      <label for="apiKey">Gemini API Anahtarı</label>
+      <input type="password" id="apiKey" placeholder="AIza..." style="flex:1; min-width:260px">
+      <label for="model">Model</label>
+      <select id="model">
+        <option value="gemini-3.5-flash">gemini-3.5-flash (hızlı, test edildi ✓)</option>
+        <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview (en doğru)</option>
+        <option value="gemini-3-pro-preview">gemini-3-pro-preview</option>
+        <option value="gemini-pro-latest">gemini-pro-latest</option>
+        <option value="gemini-flash-latest">gemini-flash-latest</option>
+      </select>
+    </div>
+    <div class="hint">Anahtar yalnızca bu tarayıcıda saklanır (localStorage) ve doğrudan Google API'ye gönderilir. Anahtar almak için: <b>aistudio.google.com/apikey</b></div>
+  </div>
+
+  <!-- ADD VIDEOS -->
+  <div class="panel">
+    <h2>Video Ekle</h2>
+    <div class="drop" id="dropZone">
+      <b>Video dosyalarını buraya sürükle</b> ya da tıklayıp seç<br>
+      <span style="font-size:12px">MP4, MOV, WebM, MKV… (tek veya birden çok dosya)</span>
+    </div>
+    <input type="file" id="fileInput" accept="video/*" multiple hidden>
+    <div class="row" style="margin-top:12px">
+      <input type="text" id="urlInput" placeholder="YouTube linki yapıştır (https://youtube.com/watch?v=... veya youtu.be/...)" style="flex:1; min-width:280px">
+      <button id="addUrlBtn">Link Ekle</button>
+    </div>
+    <div class="hint">⚠️ Google Drive linkleri tarayıcı güvenliği nedeniyle doğrudan analiz edilemez — Drive'daki videoyu bilgisayarına indirip dosya olarak ekle. YouTube linkleri doğrudan desteklenir.</div>
+    <div id="queue"></div>
+    <div class="row" style="margin-top:14px">
+      <button class="primary" id="analyzeBtn" disabled>▶ Analizi Başlat</button>
+      <button id="clearBtn">Listeyi Temizle</button>
+      <span id="globalStatus" class="count"></span>
+    </div>
+  </div>
+
+  <!-- RESULTS -->
+  <div class="panel" id="resultsSection">
+    <h2>Analiz Sonuçları</h2>
+    <div class="tabs" id="tabs"></div>
+    <div class="player-wrap" id="playerWrap"></div>
+    <div class="table-tools">
+      <input type="text" id="searchBox" placeholder="Tabloda ara (shot type, lens, subject...)">
+      <span class="count" id="shotCount"></span>
+      <button class="small" id="dlMd">⬇ Markdown</button>
+      <button class="small" id="dlCsv">⬇ CSV</button>
+      <button class="small" id="dlXml">⬇ XML</button>
+    </div>
+    <div class="table-scroll">
+      <table id="resultTable">
+        <thead></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="hint">💡 Lokal video satırına tıklarsan oynatıcı o shot'un başlangıcına atlar.</div>
+  </div>
+
+</main>
+
+<script>
+/* ================= SHOT LIST PROMPT (referans dökümandan) ================= */
+const SHOT_LIST_PROMPT = `ROLE
+You are a professional Film Editor, Script Supervisor, Cinematographer and Shot Breakdown Artist.
+Your task is NOT to summarize the video.
+Your task is to reverse-engineer the cinematography.
+Analyze the uploaded video shot-by-shot and reconstruct a professional production shot list that can later be used to faithfully recreate the sequence.
+Assume this shot list will become part of the Deep Cosmos Reference Library and will later be used by Storyboard, Image Generation and Video Prompt agents.
+Therefore accuracy is more important than creativity.
+Never invent shots that are not visible.
+When uncertain, explicitly state uncertainty rather than guessing.
+
+CORE PRINCIPLES
+1. Analyze only observable information. Never infer unseen events.
+2. Every cut defines a new shot. Identify cuts precisely. If a shot contains no cut, treat it as one continuous shot regardless of duration.
+3. Describe the camera. Not just the action.
+4. Describe what is visible. Not what probably exists outside frame.
+5. Every shot must be self-contained. Someone reading only one row should understand how to recreate that shot.
+6. If the camera movement changes significantly inside one shot, describe the complete movement in chronological order.
+7. Never omit technically important camera information because it appears obvious.
+
+ANALYSIS ORDER
+For every shot, analyze in this order.
+1. Timecode (The beginning and end of the shot). Example: 00:00:00.000 – 00:00:03.250
+2. Shot Type (Establishing Shot, Extreme Wide, Wide, Medium Wide, Medium, Medium Close-Up, Close-Up, Extreme Close-Up, Insert, Detail, POV, Drone, Overhead, Macro, Tracking, Reaction, Cutaway)
+3. Camera Angle (Eye Level - Low Angle - High Angle - Bird's Eye - Ground Level - Top Down - Front - Rear - Three Quarter - Profile - POV - Over the Shoulder)
+4. Camera Movement. Describe the actual physical movement. (Locked Off - Static - Handheld - Tracking Forward - Tracking Back - Truck Left - Truck Right - Pan Left - Pan Right - Tilt Up - Tilt Down - Crane Up - Crane Down - Orbit - Arc Left - Arc Right - Push In - Pull Back - Zoom In - Zoom Out - Whip Pan - Reveal - Combination)
+5. Lens Choice. Estimating only from visual evidence. (14mm Ultra Wide - 24mm Wide - 35mm Documentary - 50mm - 85mm - 135mm Telephoto - 200 or 300mm Ultra Telephoto - Macro)
+6. Depth of Field (Very Deep / Deep / Moderate / Shallow / Extremely Shallow / Rack Focus / Focus Pull)
+7. Main Subject. Primary subject only.
+8. Primary Action. Describe only observable action. Chronological. Avoid interpretation.
+9. Foreground. Important foreground objects. Only if there is any visible object in the foreground; if empty leave it empty.
+10. Background. Describe visible background.
+11. Lighting. Describe only visible lighting. (Natural daylight - Golden Hour - Overcast - Soft Diffused - Hard Sunlight - Artificial Practical - Backlit - Low Key - High Key)
+12. Camera Purpose. Estimate why this shot exists. (Establish location / Reveal subject / Show behavior / Follow movement / Reaction / Scale comparison / Environmental context / Transition / Narrative emphasis / ...)
+13. Continuity Notes. Anything important that later shots must preserve. (Direction of movement / Character position / Lighting / Weather / Object placement / Camera height / ...)
+14. Technical Notes. Anything technically relevant. (Visible stabilization / Motion blur / Rolling shutter / Slow Motion / High Frame Rate / Drone / Tripod / Steadicam / Gimbal / Handheld / ...)
+
+SHOT DETECTION RULES
+Treat every visible cut as a separate shot.
+Fade to black, Cut, Match cut, Whip transition, Cross dissolve, Hard cut, Jump cut should all create new entries.
+
+UNCERTAINTY RULE
+If something cannot be determined visually, never fabricate. Instead write: Estimated / Likely / Unknown / Cannot be determined.
+
+FINAL QUALITY CHECK
+Before returning the shot list verify that:
+- Every cut has been identified.
+- Every shot has a precise timecode.
+- Camera movement is described.
+- Camera angle is described.
+- Lens estimate is included.
+- DOF estimate is included.
+- Action is purely observational.
+- No narrative interpretation has been added.
+- No unseen information has been invented.
+- Every row could independently be used to recreate that shot.
+
+Return the result as structured JSON matching the provided schema. All field values in English.`;
+
+const RESPONSE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    shots: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          timecode_start:   { type: "STRING", description: "HH:MM:SS.mmm" },
+          timecode_end:     { type: "STRING", description: "HH:MM:SS.mmm" },
+          shot_type:        { type: "STRING" },
+          camera_angle:     { type: "STRING" },
+          camera_movement:  { type: "STRING" },
+          lens:             { type: "STRING" },
+          dof:              { type: "STRING" },
+          main_subject:     { type: "STRING" },
+          primary_action:   { type: "STRING" },
+          foreground:       { type: "STRING" },
+          background:       { type: "STRING" },
+          lighting:         { type: "STRING" },
+          camera_purpose:   { type: "STRING" },
+          continuity_notes: { type: "STRING" },
+          technical_notes:  { type: "STRING" }
+        },
+        required: ["timecode_start","timecode_end","shot_type","camera_angle","camera_movement","lens","dof","main_subject","primary_action","background","lighting","camera_purpose"]
+      }
+    }
+  },
+  required: ["shots"]
+};
+
+const COLUMNS = [
+  ["timecode",         "Timecode"],
+  ["shot_type",        "Shot Type"],
+  ["camera_angle",     "Camera Angle"],
+  ["camera_movement",  "Camera Movement"],
+  ["lens",             "Lens"],
+  ["dof",              "DOF"],
+  ["main_subject",     "Main Subject"],
+  ["primary_action",   "Primary Action"],
+  ["foreground",       "Foreground"],
+  ["background",       "Background"],
+  ["lighting",         "Lighting"],
+  ["camera_purpose",   "Camera Purpose"],
+  ["continuity_notes", "Continuity Notes"],
+  ["technical_notes",  "Technical Notes"]
+];
+
+/* ================= STATE ================= */
+const API_BASE = "https://generativelanguage.googleapis.com";
+let queue = [];          // {id, kind:'file'|'youtube', name, file?, url?, status, shots?, error?, objectUrl?}
+let activeId = null;
+let sortState = { key: null, dir: 1 };
+let running = false;
+
+const $ = id => document.getElementById(id);
+
+/* ================= SETTINGS ================= */
+$("apiKey").value = localStorage.getItem("gemini_api_key") || "";
+const savedModel = localStorage.getItem("gemini_model");
+if (savedModel && [...$("model").options].some(o => o.value === savedModel)) $("model").value = savedModel;
+else $("model").value = "gemini-3.5-flash";
+$("apiKey").addEventListener("change", e => localStorage.setItem("gemini_api_key", e.target.value.trim()));
+$("model").addEventListener("change", e => localStorage.setItem("gemini_model", e.target.value));
+
+/* ================= ADD VIDEOS ================= */
+const dropZone = $("dropZone");
+dropZone.addEventListener("click", () => $("fileInput").click());
+dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag"); });
+dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag"));
+dropZone.addEventListener("drop", e => {
+  e.preventDefault(); dropZone.classList.remove("drag");
+  addFiles([...e.dataTransfer.files].filter(f => f.type.startsWith("video/") || /\.(mp4|mov|webm|mkv|avi|m4v)$/i.test(f.name)));
+});
+$("fileInput").addEventListener("change", e => { addFiles([...e.target.files]); e.target.value = ""; });
+
+function addFiles(files) {
+  for (const f of files) {
+    queue.push({ id: crypto.randomUUID(), kind: "file", name: f.name, file: f, status: "waiting" });
+  }
+  renderQueue();
+}
+
+$("addUrlBtn").addEventListener("click", addUrl);
+$("urlInput").addEventListener("keydown", e => { if (e.key === "Enter") addUrl(); });
+
+function addUrl() {
+  const url = $("urlInput").value.trim();
+  if (!url) return;
+  if (/drive\.google\.com/i.test(url)) {
+    alert("Google Drive linkleri doğrudan analiz edilemiyor (tarayıcı güvenlik kısıtı).\nLütfen videoyu Drive'dan indirip dosya olarak ekle.");
+    return;
+  }
+  if (!/(youtube\.com|youtu\.be)/i.test(url)) {
+    alert("Şu an link olarak yalnızca YouTube destekleniyor.\nDiğer kaynaklar için videoyu indirip dosya olarak ekle.");
+    return;
+  }
+  const vid = extractYouTubeId(url);
+  queue.push({ id: crypto.randomUUID(), kind: "youtube", name: url, url, ytId: vid, status: "waiting" });
+  $("urlInput").value = "";
+  renderQueue();
+}
+
+function extractYouTubeId(url) {
+  const m = url.match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/);
+  return m ? m[1] : null;
+}
+
+$("clearBtn").addEventListener("click", () => {
+  if (running) return;
+  queue.forEach(q => q.objectUrl && URL.revokeObjectURL(q.objectUrl));
+  queue = []; activeId = null;
+  renderQueue(); renderTabs();
+  $("resultsSection").style.display = "none";
+});
+
+/* ================= QUEUE UI ================= */
+const STATUS_TR = {
+  waiting: "bekliyor", uploading: "yükleniyor…", processing: "işleniyor…",
+  analyzing: "analiz ediliyor…", done: "tamamlandı ✓", error: "hata"
+};
+
+function renderQueue() {
+  const q = $("queue");
+  q.innerHTML = "";
+  for (const item of queue) {
+    const div = document.createElement("div");
+    div.className = "queue-item";
+    const spin = ["uploading","processing","analyzing"].includes(item.status) ? '<span class="spinner"></span>' : "";
+    div.innerHTML = `
+      <span class="kind">${item.kind === "file" ? "📁 dosya" : "▶ YouTube"}</span>
+      <span class="name" title="${esc(item.name)}">${esc(item.name)}</span>
+      <span class="status ${item.status}">${spin}${STATUS_TR[item.status]}</span>
+      <button class="small" data-del="${item.id}" ${running ? "disabled" : ""}>✕</button>`;
+    q.appendChild(div);
+  }
+  q.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
+    queue = queue.filter(x => x.id !== b.dataset.del);
+    if (activeId === b.dataset.del) activeId = null;
+    renderQueue(); renderTabs();
+  }));
+  $("analyzeBtn").disabled = running || queue.filter(x => x.status === "waiting" || x.status === "error").length === 0;
+}
+
+/* ================= ANALYSIS PIPELINE ================= */
+$("analyzeBtn").addEventListener("click", async () => {
+  const key = $("apiKey").value.trim();
+  if (!key) { alert("Önce Gemini API anahtarını gir."); return; }
+  running = true;
+  renderQueue();
+  const pending = queue.filter(x => x.status === "waiting" || x.status === "error");
+  let done = 0;
+  for (const item of pending) {
+    $("globalStatus").textContent = `${done + 1} / ${pending.length} işleniyor: ${item.name}`;
+    try {
+      await analyzeItem(item, key, $("model").value);
+      item.status = "done";
+      if (!activeId) { activeId = item.id; }
+      renderTabs();
+    } catch (err) {
+      console.error(err);
+      item.status = "error";
+      item.error = String(err.message || err);
+      renderTabs();
+    }
+    done++;
+    renderQueue();
+  }
+  $("globalStatus").textContent = "Bitti.";
+  running = false;
+  renderQueue();
+  if (activeId) selectTab(activeId);
+});
+
+async function analyzeItem(item, key, model) {
+  let videoPart;
+  if (item.kind === "youtube") {
+    videoPart = { file_data: { file_uri: item.url } };
+  } else {
+    item.status = "uploading"; renderQueue();
+    const fileInfo = await uploadFile(item.file, key);
+    item.status = "processing"; renderQueue();
+    const ready = await waitFileActive(fileInfo.name, key);
+    videoPart = { file_data: { file_uri: ready.uri, mime_type: ready.mimeType } };
+    if (!item.objectUrl) item.objectUrl = URL.createObjectURL(item.file);
+  }
+
+  item.status = "analyzing"; renderQueue();
+
+  const body = {
+    contents: [{ role: "user", parts: [videoPart, { text: SHOT_LIST_PROMPT }] }],
+    generationConfig: {
+      temperature: 0.2,
+      responseMimeType: "application/json",
+      responseSchema: RESPONSE_SCHEMA,
+      maxOutputTokens: 65536
+    }
+  };
+
+  const res = await fetch(`${API_BASE}/v1beta/models/${model}:generateContent?key=${key}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) {
+    const t = await res.text();
+    throw new Error(`API hatası (${res.status}): ${t.slice(0, 500)}`);
+  }
+  const data = await res.json();
+  const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
+  if (!text) {
+    const reason = data?.candidates?.[0]?.finishReason || "bilinmiyor";
+    throw new Error(`Model boş yanıt döndü (finishReason: ${reason})`);
+  }
+  let parsed;
+  try { parsed = JSON.parse(text); }
+  catch { throw new Error("Model yanıtı JSON olarak çözümlenemedi."); }
+  if (!parsed.shots || !parsed.shots.length) throw new Error("Yanıtta shot bulunamadı.");
+  item.shots = parsed.shots;
+}
+
+/* --- Gemini Files API: resumable upload --- */
+async function uploadFile(file, key) {
+  const startRes = await fetch(`${API_BASE}/upload/v1beta/files?key=${key}`, {
+    method: "POST",
+    headers: {
+      "X-Goog-Upload-Protocol": "resumable",
+      "X-Goog-Upload-Command": "start",
+      "X-Goog-Upload-Header-Content-Length": String(file.size),
+      "X-Goog-Upload-Header-Content-Type": file.type || "video/mp4",
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ file: { display_name: file.name } })
+  });
+  if (!startRes.ok) throw new Error(`Upload başlatılamadı (${startRes.status}): ${(await startRes.text()).slice(0,300)}`);
+  const uploadUrl = startRes.headers.get("X-Goog-Upload-URL");
+  if (!uploadUrl) throw new Error("Upload URL alınamadı.");
+
+  const upRes = await fetch(uploadUrl, {
+    method: "POST",
+    headers: {
+      "X-Goog-Upload-Command": "upload, finalize",
+      "X-Goog-Upload-Offset": "0",
+      "Content-Type": file.type || "video/mp4"
+    },
+    body: file
+  });
+  if (!upRes.ok) throw new Error(`Dosya yüklenemedi (${upRes.status}): ${(await upRes.text()).slice(0,300)}`);
+  const info = await upRes.json();
+  return info.file; // {name, uri, state, mimeType, ...}
+}
+
+async function waitFileActive(name, key) {
+  for (let i = 0; i < 120; i++) {
+    const res = await fetch(`${API_BASE}/v1beta/${name}?key=${key}`);
+    if (!res.ok) throw new Error(`Dosya durumu okunamadı (${res.status})`);
+    const f = await res.json();
+    if (f.state === "ACTIVE") return f;
+    if (f.state === "FAILED") throw new Error("Google, videoyu işleyemedi (FAILED).");
+    await new Promise(r => setTimeout(r, 3000));
+  }
+  throw new Error("Video işleme zaman aşımına uğradı.");
+}
+
+/* ================= RESULTS UI ================= */
+function renderTabs() {
+  const doneItems = queue.filter(x => x.status === "done" || (x.status === "error" && x.error));
+  const tabs = $("tabs");
+  tabs.innerHTML = "";
+  if (!doneItems.length) { $("resultsSection").style.display = "none"; return; }
+  $("resultsSection").style.display = "block";
+  for (const item of doneItems) {
+    const t = document.createElement("div");
+    t.className = "tab" + (item.id === activeId ? " active" : "");
+    t.textContent = (item.status === "error" ? "⚠ " : "") + shortName(item.name);
+    t.title = item.name;
+    t.addEventListener("click", () => selectTab(item.id));
+    tabs.appendChild(t);
+  }
+}
+
+function shortName(n) {
+  if (n.length <= 34) return n;
+  return n.slice(0, 16) + "…" + n.slice(-14);
+}
+
+function selectTab(id) {
+  activeId = id;
+  sortState = { key: null, dir: 1 };
+  $("searchBox").value = "";
+  renderTabs();
+  renderPlayer();
+  renderTable();
+}
+
+function activeItem() { return queue.find(x => x.id === activeId); }
+
+function renderPlayer() {
+  const wrap = $("playerWrap");
+  const item = activeItem();
+  wrap.innerHTML = "";
+  wrap.style.display = "none";
+  if (!item) return;
+  if (item.kind === "file" && item.objectUrl) {
+    const v = document.createElement("video");
+    v.src = item.objectUrl;
+    v.controls = true;
+    v.id = "localPlayer";
+    wrap.appendChild(v);
+    wrap.style.display = "block";
+  } else if (item.kind === "youtube" && item.ytId) {
+    const f = document.createElement("iframe");
+    f.id = "ytPlayer";
+    f.width = 720; f.height = 400;
+    f.src = `https://www.youtube.com/embed/${item.ytId}`;
+    f.allow = "autoplay; encrypted-media";
+    f.frameBorder = 0;
+    wrap.appendChild(f);
+    wrap.style.display = "block";
+  }
+}
+
+function tcToSeconds(tc) {
+  if (!tc) return 0;
+  const m = tc.match(/(\d+):(\d+):(\d+)(?:[.,](\d+))?/) || tc.match(/(\d+):(\d+)(?:[.,](\d+))?/);
+  if (!m) return 0;
+  if (m.length === 5 && m[3] !== undefined) {
+    return (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) + (m[4] ? +(("0." + m[4])) : 0);
+  }
+  return (+m[1]) * 60 + (+m[2]) + (m[3] ? +(("0." + m[3])) : 0);
+}
+
+function getRows(item) {
+  let rows = (item.shots || []).map((s, i) => ({ ...s, _idx: i + 1, timecode: `${s.timecode_start || "?"} – ${s.timecode_end || "?"}` }));
+  const q = $("searchBox").value.trim().toLowerCase();
+  if (q) {
+    rows = rows.filter(r => COLUMNS.some(([k]) => String(r[k] || "").toLowerCase().includes(q)));
+  }
+  if (sortState.key) {
+    const k = sortState.key, d = sortState.dir;
+    rows.sort((a, b) => {
+      if (k === "timecode") return (tcToSeconds(a.timecode_start) - tcToSeconds(b.timecode_start)) * d;
+      return String(a[k] || "").localeCompare(String(b[k] || "")) * d;
+    });
+  }
+  return rows;
+}
+
+function renderTable() {
+  const item = activeItem();
+  const thead = $("resultTable").querySelector("thead");
+  const tbody = $("resultTable").querySelector("tbody");
+  thead.innerHTML = ""; tbody.innerHTML = "";
+  $("shotCount").textContent = "";
+  if (!item) return;
+
+  if (item.status === "error") {
+    tbody.innerHTML = `<tr><td colspan="${COLUMNS.length + 1}"><div class="error-box">${esc(item.error || "Bilinmeyen hata")}</div></td></tr>`;
+    return;
+  }
+
+  const trh = document.createElement("tr");
+  trh.innerHTML = `<th>#</th>` + COLUMNS.map(([k, label]) => {
+    const arrow = sortState.key === k ? (sortState.dir === 1 ? "▲" : "▼") : "⇅";
+    return `<th data-sort="${k}">${label}<span class="arrow">${arrow}</span></th>`;
+  }).join("");
+  thead.appendChild(trh);
+  thead.querySelectorAll("[data-sort]").forEach(th => th.addEventListener("click", () => {
+    const k = th.dataset.sort;
+    if (sortState.key === k) sortState.dir *= -1;
+    else { sortState.key = k; sortState.dir = 1; }
+    renderTable();
+  }));
+
+  const rows = getRows(item);
+  $("shotCount").textContent = `${rows.length} shot`;
+
+  const BADGE_COLS = new Set(["shot_type", "camera_angle", "lens", "dof", "lighting"]);
+  for (const r of rows) {
+    const tr = document.createElement("tr");
+    tr.className = item.kind === "file" ? "clickable" : "";
+    tr.innerHTML = `<td>${r._idx}</td>` + COLUMNS.map(([k]) => {
+      const val = r[k] || "";
+      if (k === "timecode") return `<td class="tc">${esc(val)}</td>`;
+      if (BADGE_COLS.has(k) && val) return `<td><span class="badge">${esc(val)}</span></td>`;
+      return `<td>${esc(val)}</td>`;
+    }).join("");
+    if (item.kind === "file") {
+      tr.addEventListener("click", () => {
+        const v = document.getElementById("localPlayer");
+        if (v) { v.currentTime = tcToSeconds(r.timecode_start); v.play(); }
+      });
+    }
+    tbody.appendChild(tr);
+  }
+}
+
+$("searchBox").addEventListener("input", renderTable);
+
+/* ================= EXPORT ================= */
+function baseFileName(item) {
+  let n = item.kind === "youtube" ? ("youtube_" + (item.ytId || "video")) : item.name.replace(/\.[^.]+$/, "");
+  return n.replace(/[^\w\-. ]+/g, "_").slice(0, 80) + "_shotlist";
+}
+
+function download(filename, content, mime) {
+  const blob = new Blob([content], { type: mime + ";charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+$("dlMd").addEventListener("click", () => {
+  const item = activeItem(); if (!item?.shots) return;
+  const rows = getRows(item);
+  let md = `# Shot List — ${item.name}\n\n`;
+  md += "| # | " + COLUMNS.map(c => c[1]).join(" | ") + " |\n";
+  md += "|---|" + COLUMNS.map(() => "---").join("|") + "|\n";
+  for (const r of rows) {
+    md += `| ${r._idx} | ` + COLUMNS.map(([k]) => String(r[k] || "").replace(/\|/g, "\\|").replace(/\n/g, " ")).join(" | ") + " |\n";
+  }
+  download(baseFileName(item) + ".md", md, "text/markdown");
+});
+
+$("dlCsv").addEventListener("click", () => {
+  const item = activeItem(); if (!item?.shots) return;
+  const rows = getRows(item);
+  const csvCell = v => `"${String(v || "").replace(/"/g, '""')}"`;
+  let csv = "﻿#;" + COLUMNS.map(c => csvCell(c[1])).join(";") + "\n";
+  for (const r of rows) {
+    csv += r._idx + ";" + COLUMNS.map(([k]) => csvCell(r[k])).join(";") + "\n";
+  }
+  download(baseFileName(item) + ".csv", csv, "text/csv");
+});
+
+$("dlXml").addEventListener("click", () => {
+  const item = activeItem(); if (!item?.shots) return;
+  const rows = getRows(item);
+  const xesc = v => String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<shotlist source="${xesc(item.name)}" generated="${new Date().toISOString()}">\n`;
+  for (const r of rows) {
+    xml += `  <shot number="${r._idx}">\n`;
+    xml += `    <timecode start="${xesc(r.timecode_start)}" end="${xesc(r.timecode_end)}"/>\n`;
+    for (const [k] of COLUMNS) {
+      if (k === "timecode") continue;
+      xml += `    <${k}>${xesc(r[k])}</${k}>\n`;
+    }
+    xml += `  </shot>\n`;
+  }
+  xml += `</shotlist>\n`;
+  download(baseFileName(item) + ".xml", xml, "application/xml");
+});
+
+/* ================= UTIL ================= */
+function esc(s) {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+</script>
+</body>
+</html>
